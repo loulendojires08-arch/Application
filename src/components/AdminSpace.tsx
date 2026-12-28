@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Database, Lock, Trash2 } from 'lucide-react';
-import { Course, UserPublicProfile, UserRole } from '../types/educonnect';
+import { ArrowRight, BookOpen, Database, GraduationCap, Lock, Trash2 } from 'lucide-react';
+import { AppRoute, Course, UserPublicProfile, UserRole } from '../types/educonnect';
 import { useAuth } from '../contexts/AuthContext';
 import {
   deleteCourseRecord,
@@ -15,9 +15,14 @@ import {
 interface AdminSpaceProps {
   onCoursesChanged: () => Promise<void>;
   onOpenAuth: (mode: 'login' | 'signup') => void;
+  onNavigate?: (route: AppRoute) => void;
 }
 
-export function AdminSpace({ onCoursesChanged, onOpenAuth }: AdminSpaceProps) {
+export function AdminSpace({
+  onCoursesChanged,
+  onOpenAuth,
+  onNavigate,
+}: AdminSpaceProps) {
   const { user, profile, isAdmin } = useAuth();
   const [counts, setCounts] = useState<{
     users: number;
@@ -138,6 +143,48 @@ export function AdminSpace({ onCoursesChanged, onOpenAuth }: AdminSpaceProps) {
           </button>
         )}
       </div>
+
+      {isAdmin && onNavigate && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-10">
+          <button
+            type="button"
+            onClick={() => onNavigate('student')}
+            className="text-left p-5 bg-white border border-[#E2E8F0] hover:border-[#0369A1] rounded-xl transition-colors flex items-center justify-between gap-4 cursor-pointer group"
+          >
+            <div className="flex items-start gap-3.5">
+              <GraduationCap className="w-5 h-5 text-[#0369A1] shrink-0 mt-0.5" strokeWidth={1.7} />
+              <div>
+                <p className="font-display text-base font-bold text-[#0F172A] group-hover:text-[#0369A1] transition-colors">
+                  Espace étudiant
+                </p>
+                <p className="text-xs text-[#64748B] mt-0.5">
+                  Consulter le catalogue, les inscriptions et le suivi de progression.
+                </p>
+              </div>
+            </div>
+            <ArrowRight className="w-4 h-4 text-[#64748B] group-hover:text-[#0369A1] shrink-0" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('instructor')}
+            className="text-left p-5 bg-white border border-[#E2E8F0] hover:border-[#0369A1] rounded-xl transition-colors flex items-center justify-between gap-4 cursor-pointer group"
+          >
+            <div className="flex items-start gap-3.5">
+              <BookOpen className="w-5 h-5 text-[#0369A1] shrink-0 mt-0.5" strokeWidth={1.7} />
+              <div>
+                <p className="font-display text-base font-bold text-[#0F172A] group-hover:text-[#0369A1] transition-colors">
+                  Espace formateur
+                </p>
+                <p className="text-xs text-[#64748B] mt-0.5">
+                  Créer, publier et gérer les formations et chapitres du catalogue.
+                </p>
+              </div>
+            </div>
+            <ArrowRight className="w-4 h-4 text-[#64748B] group-hover:text-[#0369A1] shrink-0" />
+          </button>
+        </div>
+      )}
 
       {!isAdmin && (
         <div className="mb-10 p-6 bg-white border border-[#E2E8F0] rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">

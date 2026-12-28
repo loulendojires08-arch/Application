@@ -20,7 +20,8 @@ export function InstructorSpace({
   onCoursesChanged,
   onOpenAuth,
 }: InstructorSpaceProps) {
-  const { user, profile, isInstructor } = useAuth();
+  const { user, profile, isInstructor, isAdmin } = useAuth();
+  const canManageCourses = isInstructor || isAdmin;
   const [myCourses, setMyCourses] = useState<Course[]>([]);
   const [loading, setLoading] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
@@ -37,7 +38,7 @@ export function InstructorSpace({
   const [published, setPublished] = useState(true);
 
   const loadCourses = async () => {
-    if (!user || !isInstructor) {
+    if (!user || !canManageCourses) {
       setMyCourses([]);
       return;
     }
@@ -54,11 +55,11 @@ export function InstructorSpace({
 
   useEffect(() => {
     loadCourses();
-  }, [user?.uid, isInstructor]);
+  }, [user?.uid, canManageCourses]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user || !isInstructor) return;
+    if (!user || !canManageCourses) return;
     if (title.trim().length < 3 || summary.trim().length < 10) {
       setMessage(
         'Le titre doit contenir au moins 3 caractères et le résumé au moins 10.'
@@ -133,7 +134,7 @@ export function InstructorSpace({
           </p>
         </div>
 
-        {isInstructor && (
+        {canManageCourses && (
           <button
             type="button"
             onClick={() => setFormOpen((prev) => !prev)}
@@ -170,7 +171,7 @@ export function InstructorSpace({
         </div>
       )}
 
-      {user && !isInstructor && (
+      {user && !canManageCourses && (
         <div className="mb-10 p-6 bg-white border border-[#E2E8F0] rounded-xl flex items-start gap-3">
           <Lock className="w-5 h-5 text-[#B45309] shrink-0 mt-0.5" />
           <div>
@@ -193,7 +194,7 @@ export function InstructorSpace({
         </div>
       )}
 
-      {isInstructor && formOpen && (
+      {canManageCourses && formOpen && (
         <form
           onSubmit={handleSubmit}
           className="mb-10 bg-white border border-[#E2E8F0] rounded-xl p-6 sm:p-8"
@@ -386,7 +387,7 @@ export function InstructorSpace({
         ) : myCourses.length === 0 ? (
           <div className="bg-white border border-[#E2E8F0] rounded-xl p-8 text-center">
             <p className="text-sm text-[#475569]">
-              {isInstructor
+              {canManageCourses
                 ? 'Vous n’avez pas encore créé de formation dans Cloud Firestore.'
                 : 'Les formations créées par un formateur autorisé apparaîtront ici.'}
             </p>

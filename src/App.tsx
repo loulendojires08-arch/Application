@@ -284,6 +284,7 @@ function EduConnectShell() {
           <AdminSpace
             onCoursesChanged={loadCatalog}
             onOpenAuth={() => {}}
+            onNavigate={handleNavigate}
           />
         )}
       </main>

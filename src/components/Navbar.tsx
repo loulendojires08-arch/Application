@@ -29,6 +29,11 @@ export function Navbar({ route, onNavigate }: NavbarProps) {
             active: route === 'catalog' || route === 'course-detail',
           },
           {
+            label: 'Étudiant',
+            route: 'student',
+            active: route === 'student',
+          },
+          {
             label: 'Formateur',
             route: 'instructor',
             active: route === 'instructor',
@@ -151,18 +156,6 @@ export function Navbar({ route, onNavigate }: NavbarProps) {
                 {item.label}
               </button>
             ))}
-            {isAdmin && (
-              <button
-                type="button"
-                onClick={() => {
-                  setMenuOpen(false);
-                  onNavigate('student');
-                }}
-                className="w-full text-left px-3 py-3 text-base font-medium text-[#475569] hover:bg-[#F8FAFC] rounded-lg cursor-pointer"
-              >
-                Vue étudiant
-              </button>
-            )}
             <div className="pt-3 mt-2 border-t border-[#E2E8F0]">
               <button
                 type="button"
