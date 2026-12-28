@@ -1,0 +1,347 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    // Seule l'adresse email vérifiée du propriétaire dispose des privilèges administrateur.
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'loulendojires08@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin();
+    }
+
+    function isStudentRole() {
+      return isVerifiedUser() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'student';
+    }
+
+    function isInstructorRole() {
+      return isVerifiedUser() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'instructor';
+    }
+
+    // Validation Blueprints
+    function isValidUserPublic(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'role', 'bio', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500)) &&
+        (!('bio' in data) || (data.bio is string && data.bio.size() <= 400)) &&
+        data.role in ['student', 'instructor', 'admin'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivate(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'grantedAt']) &&
+        data.keys().hasOnly(['uid', 'grantedAt']) &&
+        isValidId(data.uid) &&
+        data.grantedAt is timestamp;
+    }
+
+    function isValidCategory(data) {
+      return data.keys().hasAll(['id', 'name', 'order', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'name', 'description', 'order', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.id.size() <= 64 &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 300)) &&
+        data.order is int && data.order >= 0 && data.order <= 999 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCourse(data) {
+      return data.keys().hasAll([
+          'title', 'summary', 'categoryId', 'categoryName',
+          'instructorId', 'instructorName', 'level',
+          'durationHours', 'lessonCount', 'published',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'title', 'summary', 'description', 'categoryId', 'categoryName',
+          'instructorId', 'instructorName', 'level',
+          'durationHours', 'lessonCount', 'published', 'imageUrl',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 140 &&
+        data.summary is string && data.summary.size() >= 10 && data.summary.size() <= 280 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 2500)) &&
+        isValidId(data.categoryId) && data.categoryId.size() <= 64 &&
+        data.categoryName is string && data.categoryName.size() >= 2 && data.categoryName.size() <= 80 &&
+        isValidId(data.instructorId) &&
+        data.instructorName is string && data.instructorName.size() >= 2 && data.instructorName.size() <= 100 &&
+        data.level in ['Débutant', 'Intermédiaire', 'Avancé'] &&
+        data.durationHours is number && data.durationHours > 0 && data.durationHours <= 500 &&
+        data.lessonCount is int && data.lessonCount >= 0 && data.lessonCount <= 500 &&
+        data.published is bool &&
+        (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 500)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCourseModule(data) {
+      return data.keys().hasAll(['title', 'order', 'lessonTitles', 'updatedAt']) &&
+        data.keys().hasOnly(['title', 'summary', 'order', 'lessonTitles', 'updatedAt']) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+        (!('summary' in data) || (data.summary is string && data.summary.size() <= 400)) &&
+        data.order is int && data.order >= 0 && data.order <= 200 &&
+        data.lessonTitles is list && data.lessonTitles.size() <= 30 &&
+        (data.lessonTitles.size() == 0 || (data.lessonTitles[0] is string && data.lessonTitles[0].size() <= 140)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidEnrollment(data) {
+      return data.keys().hasAll([
+          'studentId', 'courseId', 'courseTitle',
+          'status', 'progressPercent', 'completedLessonIds',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'studentId', 'courseId', 'courseTitle',
+          'status', 'progressPercent', 'completedLessonIds',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.studentId) &&
+        isValidId(data.courseId) &&
+        data.courseTitle is string && data.courseTitle.size() >= 2 && data.courseTitle.size() <= 140 &&
+        data.status in ['active', 'completed'] &&
+        data.progressPercent is number && data.progressPercent >= 0 && data.progressPercent <= 100 &&
+        data.completedLessonIds is list && data.completedLessonIds.size() <= 100 &&
+        (data.completedLessonIds.size() == 0 || (data.completedLessonIds[0] is string && data.completedLessonIds[0].size() <= 128)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // 1. Profils publics non-PII (création verrouillée à 'student' ou 'instructor'; 'admin' réservé au propriétaire)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isAdmin() || (isSignedIn() && request.auth.uid == userId));
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidUserPublic(incoming()) &&
+        request.auth.uid == userId &&
+        incoming().uid == userId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          (isAdmin() && incoming().role == 'admin') ||
+          (!isAdmin() && incoming().role in ['student', 'instructor'])
+        );
+
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidUserPublic(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isAdmin() && (userId == request.auth.uid || incoming().role in ['student', 'instructor'])) ||
+          (
+            request.auth.uid == userId &&
+            incoming().role == existing().role &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'bio', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(userId);
+
+      // Sous-collection privée PII (email)
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && (isAdmin() || (isSignedIn() && request.auth.uid == userId));
+        allow list: if false;
+
+        allow create: if isVerifiedUser() &&
+          isValidId(userId) &&
+          docId == 'info' &&
+          isValidUserPrivate(incoming()) &&
+          request.auth.uid == userId &&
+          incoming().uid == userId &&
+          incoming().email == request.auth.token.email &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isVerifiedUser() &&
+          isValidId(userId) &&
+          docId == 'info' &&
+          isValidUserPrivate(incoming()) &&
+          incoming().uid == existing().uid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (isAdmin() || (request.auth.uid == userId && incoming().email == request.auth.token.email && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt'])));
+
+        allow delete: if isAdmin() && isValidId(userId) && isValidId(docId);
+      }
+    }
+
+    // 2. Registre administrateur (strictement réservé au propriétaire)
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(adminId) && adminId == request.auth.uid && isValidAdminRecord(incoming()) && incoming().uid == adminId && incoming().grantedAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(adminId);
+    }
+
+    // 3. Catégories (lecture réservée aux utilisateurs connectés, écriture admin uniquement)
+    match /categories/{categoryId} {
+      allow get: if isSignedIn() && isValidId(categoryId);
+      allow list: if isSignedIn();
+      allow create: if isAdmin() && isValidId(categoryId) && isValidCategory(incoming()) && incoming().id == categoryId && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(categoryId) && isValidCategory(incoming()) && incoming().id == existing().id && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'order', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(categoryId);
+    }
+
+    // 4. Formations (lecture connectée ; création/édition formateur ou admin uniquement)
+    match /courses/{courseId} {
+      allow get: if isSignedIn() && isValidId(courseId) &&
+        (resource.data.published == true || resource.data.instructorId == request.auth.uid || isAdmin());
+
+      allow list: if isSignedIn() &&
+        (resource.data.published == true || resource.data.instructorId == request.auth.uid || isAdmin());
+
+      allow create: if isVerifiedUser() &&
+        isValidId(courseId) &&
+        isValidCourse(incoming()) &&
+        incoming().instructorId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isAdmin() || isInstructorRole());
+
+      allow update: if isVerifiedUser() &&
+        isValidId(courseId) &&
+        isValidCourse(incoming()) &&
+        incoming().instructorId == existing().instructorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isInstructorRole() &&
+            existing().instructorId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'summary', 'description', 'categoryId', 'categoryName',
+              'level', 'durationHours', 'lessonCount', 'published', 'imageUrl', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isVerifiedUser() && isValidId(courseId) && (isAdmin() || (isInstructorRole() && existing().instructorId == request.auth.uid));
+
+      // Master Gate sous-collection modules
+      match /modules/{moduleId} {
+        allow get: if isSignedIn() && isValidId(courseId) && isValidId(moduleId) &&
+          exists(/databases/$(database)/documents/courses/$(courseId)) &&
+          (
+            get(/databases/$(database)/documents/courses/$(courseId)).data.published == true ||
+            get(/databases/$(database)/documents/courses/$(courseId)).data.instructorId == request.auth.uid ||
+            isAdmin()
+          );
+
+        allow list: if isSignedIn() && isValidId(courseId) &&
+          exists(/databases/$(database)/documents/courses/$(courseId)) &&
+          (
+            get(/databases/$(database)/documents/courses/$(courseId)).data.published == true ||
+            get(/databases/$(database)/documents/courses/$(courseId)).data.instructorId == request.auth.uid ||
+            isAdmin()
+          );
+
+        allow create: if isVerifiedUser() &&
+          isValidId(courseId) && isValidId(moduleId) &&
+          isValidCourseModule(incoming()) &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/courses/$(courseId)) &&
+          (isAdmin() || (isInstructorRole() && get(/databases/$(database)/documents/courses/$(courseId)).data.instructorId == request.auth.uid));
+
+        allow update: if isVerifiedUser() &&
+          isValidId(courseId) && isValidId(moduleId) &&
+          isValidCourseModule(incoming()) &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/courses/$(courseId)) &&
+          (isAdmin() || (isInstructorRole() && get(/databases/$(database)/documents/courses/$(courseId)).data.instructorId == request.auth.uid)) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'summary', 'order', 'lessonTitles', 'updatedAt']);
+
+        allow delete: if isVerifiedUser() &&
+          isValidId(courseId) && isValidId(moduleId) &&
+          exists(/databases/$(database)/documents/courses/$(courseId)) &&
+          (isAdmin() || (isInstructorRole() && get(/databases/$(database)/documents/courses/$(courseId)).data.instructorId == request.auth.uid));
+      }
+    }
+
+    // 5. Inscriptions étudiantes (strictement réservées aux comptes étudiant ou admin)
+    match /enrollments/{enrollmentId} {
+      allow get: if isSignedIn() && isValidId(enrollmentId) && (resource.data.studentId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.studentId == request.auth.uid || isAdmin());
+
+      allow create: if isVerifiedUser() &&
+        isValidId(enrollmentId) &&
+        isValidEnrollment(incoming()) &&
+        incoming().studentId == request.auth.uid &&
+        incoming().status == 'active' &&
+        incoming().progressPercent == 0 &&
+        incoming().completedLessonIds.size() == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isAdmin() || isStudentRole()) &&
+        exists(/databases/$(database)/documents/courses/$(incoming().courseId));
+
+      allow update: if isVerifiedUser() &&
+        isValidId(enrollmentId) &&
+        isValidEnrollment(incoming()) &&
+        incoming().studentId == existing().studentId &&
+        incoming().courseId == existing().courseId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isStudentRole() &&
+            existing().studentId == request.auth.uid &&
+            existing().status != 'completed' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['completedLessonIds', 'progressPercent', 'status', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isVerifiedUser() && isValidId(enrollmentId) && (isAdmin() || (isStudentRole() && existing().studentId == request.auth.uid));
+    }
+  }
+}

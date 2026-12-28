@@ -1,0 +1,6 @@
+{
+  "name": "EduConnect",
+  "description": "Plateforme moderne de formation en ligne avec espaces étudiant, formateur et administrateur propulsée par React, Firebase Authentication et Cloud Firestore.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
